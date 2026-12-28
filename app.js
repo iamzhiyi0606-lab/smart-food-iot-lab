@@ -517,7 +517,6 @@ function switchMode(id) {
     // Switching modes still works without persistent storage.
   }
   document.body.dataset.activeMode = id;
-  document.title = $("#page-title").textContent = `智慧${mode.name} IoT 模擬器`;
   $(".intro p").textContent = mode.intro;
   $("#map-title").textContent = `${mode.name}平面圖`;
   $("#mode-flow").textContent = mode.flow;
