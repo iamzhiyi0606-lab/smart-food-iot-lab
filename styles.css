@@ -108,18 +108,18 @@ h2 { font-size: 17px; line-height: 1.35; font-weight: 850; }
 .marker svg { font-size: 12px; }
 .marker.installed { border-style: solid; border-color: #a2cdbb; background: #f5fffa; color: #08644e; }
 .marker.alerting { border-color: #e8ad88; color: #a04713; background: #fff5ea; }
-.cold { --room: #dcecef; --furniture: #b6d4dd; --edge: #779da7; }
-.pantry { --room: #e8eee0; --furniture: #cadaba; --edge: #8ba180; }
-.kitchen { --room: #faeade; --furniture: #edd0b7; --edge: #b79a80; }
-.pass { --room: #f3edda; --furniture: #e4d6ad; --edge: #a89c76; }
-.clean { --room: #deeeea; --furniture: #c1ddd8; --edge: #87a9a1; }
+.toppings, .cold { --room: #dcecef; --furniture: #b6d4dd; --edge: #779da7; }
+.dispenser, .pantry { --room: #e8eee0; --furniture: #cadaba; --edge: #8ba180; }
+.cooker, .kitchen { --room: #faeade; --furniture: #edd0b7; --edge: #b79a80; }
+.broth, .pass { --room: #f3edda; --furniture: #e4d6ad; --edge: #a89c76; }
+.zone.sink, .clean { --room: #deeeea; --furniture: #c1ddd8; --edge: #87a9a1; }
 .dining { --room: #e3eee3; --furniture: #bad0bd; --edge: #809e84; }
 .ingredients { --room: #e2edf4; --furniture: #b8d0e0; --edge: #789ab0; }
 .brewing { --room: #f7ebdc; --furniture: #e8caa5; --edge: #a58257; }
 .washdown { --room: #e0efeb; --furniture: #bbdcd4; --edge: #80a399; }
 .ice { --room: #e4eaf7; --furniture: #c4d1ed; --edge: #8496bc; }
 .mixing { --room: #f0e6f6; --furniture: #dbc7e7; --edge: #a388b3; }
-.pickup { --room: #f5e8ec; --furniture: #e7c8d3; --edge: #b28c9a; }
+.locker, .pickup { --room: #f5e8ec; --furniture: #e7c8d3; --edge: #b28c9a; }
 .furniture { position: absolute; inset: 29px 9px 29px; color: var(--edge); display: flex; align-items: center; justify-content: center; gap: 8%; pointer-events: none; }
 .fixture { display: block; position: relative; border: 1px solid var(--edge); background: var(--furniture); border-radius: 4px; height: 74%; width: 31%; box-shadow: 1px 2px #234b3920; }
 .fixture.fridge::after { content: ""; position: absolute; left: 11%; right: 11%; top: 42%; border-top: 1px solid var(--edge); }
@@ -268,4 +268,15 @@ dialog::backdrop { background: #102e2b94; }
 }
 @media (prefers-reduced-motion: reduce) {
   #budget-bar { transition: none; }
+}
+
+.mode-option[data-mode="ramen"][aria-pressed="true"], #line-status { color: #983815; border-color: #edbc9e; font-weight: 800; }
+body[data-active-mode="ramen"] .floor { background: #86513c; }
+body[data-active-mode="ramen"] .blueprint { background-color: #fff5e8; border-color: #ebcfb9; }
+.tile.motor { background: #ffe6ce; color: #963a14; }
+@media (max-width: 480px) {
+  .mode-option { padding: 5px 6px; font-size: 12px; gap: 3px; min-height: 40px; }
+  .mode-option i { display: none; }
+  .mode-picker { flex-wrap: wrap; }
+  .intro-controls { max-width: 100%; }
 }

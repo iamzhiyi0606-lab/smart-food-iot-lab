@@ -1,6 +1,8 @@
 "use strict";
 
 const icons = {
+  ramen: '<path d="M2 11h20c-1 6-5 9-10 9S3 17 2 11ZM8 21h8M7 11V6l14-4M7 8l15-2M10 7v4m3-4v4"/>',
+  motor: '<circle cx="12" cy="12" r="10"/><path d="M7 16V8l5 6 5-6v8"/>',
   restaurant: '<path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18M20 21V3c-3 1.7-5 5.6-5 9h5"/>',
   drink: '<path d="M5 8h14l-2 13H7L5 8Zm8 0 2-5h4M4 8h16M8 13h8"/>',
   layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h18M11 10v11"/>',
@@ -109,6 +111,7 @@ const modes = {
     guide: "冷藏與熱藏界線參考食藥署資料。濕度、開門時間、漏水水位與 CO₂ 警戒值為本課程的模擬設定。",
     budget, storeKey, starter, devices, zones, scenarios, questions
   },
+  ramen: createRamen(devices),
   "drink-shop": createDrinkShop(devices)
 };
 
@@ -272,6 +275,16 @@ function layoutView() {
   mapView();
 }
 function mapView() {
+  const line = $("#line-status");
+  line.hidden = mode !== modes.ramen;
+  if (!line.hidden) {
+    const zone = mode.scenarios[state.scenario].zone;
+    const monitored = Boolean(state.layout[zone]);
+    line.textContent = activeEvents().length ? "出餐暫停 · 請處理警示"
+      : !monitored ? "監控缺口 · 請部署" + mode.devices[mode.zones[zone].fits[0]].name
+      : state.fixed ? "復機 · " + ["注湯加料", "送入取餐櫃", "等待取餐"][Math.min(2, state.minute - state.resumedAt)]
+      : "出餐線 · " + ["等待訂單", "自動投麵", "煮麵中"][Math.min(2, state.minute)];
+  }
   for (const button of $("#floor").children) {
     const zone = button.dataset.zone;
     const type = state.layout[zone];
@@ -425,6 +438,7 @@ function handleResponse(id, choice) {
   }
   event.status = "已處置";
   state.fixed = true;
+  state.resumedAt = state.minute;
   sampleAll();
   readingsView();
   eventsView();
@@ -521,7 +535,7 @@ function switchMode(id) {
   $("#map-title").textContent = `${mode.name}平面圖`;
   $("#mode-flow").textContent = mode.flow;
   $("#entrance-label").textContent = `${mode.name}入口`;
-  $("#quiz-title").textContent = id === "restaurant" ? "食品安全情境測驗" : "飲品品質與衛生測驗";
+  $("#quiz-title").textContent = mode.quizTitle ?? (id === "restaurant" ? "食品安全情境測驗" : "飲品品質與衛生測驗");
   $("#safety-reference").href = mode.reference;
   $("#budget-total").textContent = `總額 NT$ ${money(mode.budget)}`;
   $("#budget-progress").setAttribute("aria-valuemax", mode.budget);
@@ -651,7 +665,7 @@ $("#scenario").addEventListener("change", (event) => {
 });
 $("#help").addEventListener("click", () => openDialog("操作指南", `
   <ol>
-    <li><strong>選擇營業模式。</strong>餐廳與飲料店各有預算、情境及評量。切換會暫停目前的模擬，切回後可繼續。</li>
+    <li><strong>選擇營業模式。</strong>三種場域各有預算、情境及評量。切換會暫停目前的模擬，切回後可繼續。</li>
     <li><strong>配置設備。</strong>智慧${mode.name}共有 NT$ ${money(mode.budget)}，初始配置包含${Object.values(mode.starter).map((type) => mode.devices[type].name).join("及")}。拖曳設備，或先點選設備再點選空區。</li>
     <li><strong>選擇情境並開始。</strong>約三個模擬分鐘後會出現變化。感測器會回報超限讀值。若水槽漏水時未部署感測器，會由巡檢人員通報積水。</li>
     <li><strong>判讀與處置。</strong>在即時監控比對讀值與警戒值，點開警示選擇處置。切換情境會暫停模擬並重設讀值，事件仍可回顧。</li>

@@ -7,6 +7,7 @@
   <title>模擬智慧食品IoT互動網站</title>
   <link rel="stylesheet" href="styles.css">
   <script src="drink-shop.js" defer></script>
+  <script src="ramen.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -36,6 +37,7 @@
         <div class="mode-picker" role="group" aria-label="營業模式">
           <button type="button" class="mode-option" data-mode="restaurant" aria-pressed="true"><i data-icon="restaurant"></i>智慧餐廳</button>
           <button type="button" class="mode-option" data-mode="drink-shop" aria-pressed="false"><i data-icon="drink"></i>智慧飲料店</button>
+          <button type="button" class="mode-option" data-mode="ramen" aria-pressed="false"><i data-icon="ramen"></i>無人拉麵店</button>
         </div>
         <div class="intro-actions">
           <button id="reset" class="button secondary"><i data-icon="reset"></i>重置練習</button>
@@ -53,7 +55,7 @@
 
       <section class="panel map-panel" aria-labelledby="map-title">
         <div class="map-heading">
-          <div class="panel-heading"><span class="section-icon" data-icon="layout"></span><div><h2 id="map-title">餐廳平面圖</h2><p id="mode-flow">將設備放到適合的區域</p></div></div>
+          <div class="panel-heading"><span class="section-icon" data-icon="layout"></span><div><h2 id="map-title">餐廳平面圖</h2><p id="mode-flow">將設備放到適合的區域</p><p id="line-status" hidden></p></div></div>
           <span id="map-count" class="count"></span>
         </div>
         <div class="map-legend"><span><b class="dot green"></b>已部署</span><span><b class="dot vacant"></b>待配置</span><span><b class="dot orange"></b>異常</span></div>
