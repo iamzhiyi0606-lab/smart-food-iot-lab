@@ -1,6 +1,7 @@
 "use strict";
 
 const icons = {
+  vision: '<path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/>',
   ramen: '<path d="M2 11h20c-1 6-5 9-10 9S3 17 2 11ZM8 21h8M7 11V6l14-4M7 8l15-2M10 7v4m3-4v4"/>',
   motor: '<circle cx="12" cy="12" r="10"/><path d="M7 16V8l5 6 5-6v8"/>',
   restaurant: '<path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18M20 21V3c-3 1.7-5 5.6-5 9h5"/>',
@@ -112,6 +113,7 @@ const modes = {
     budget, storeKey, starter, devices, zones, scenarios, questions
   },
   ramen: createRamen(devices),
+  coffee: createCoffee(),
   "drink-shop": createDrinkShop(devices)
 };
 
