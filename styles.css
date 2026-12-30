@@ -280,3 +280,21 @@ body[data-active-mode="ramen"] .blueprint { background-color: #fff5e8; border-co
   .mode-picker { flex-wrap: wrap; }
   .intro-controls { max-width: 100%; }
 }
+
+.mode-option[data-mode="coffee"][aria-pressed="true"] { color: #784524; border-color: #dfbd97; }
+body[data-active-mode="coffee"] .floor { background: #684737; }
+body[data-active-mode="coffee"] .zone {
+  grid-column: span 3;
+  --room: #f6e7d3;
+  --furniture: #dfc2a6;
+  --edge: #bc9371;
+}
+body[data-active-mode="coffee"] .zone:nth-child(odd) {
+  --room: #e3eddb;
+  --furniture: #bfd4b3;
+  --edge: #93b08a;
+}
+@media (max-width: 560px) {
+  .mode-picker { display: grid; grid-template-columns: repeat(2, 1fr); width: 100%; }
+  .intro-controls { width: 100%; }
+}
