@@ -152,7 +152,8 @@ function loadPlan(mode) {
   }
   const savedRooms = saved?.rooms;
   const validRooms = Array.isArray(savedRooms) && savedRooms.length === defaultRooms.length && defaultRooms.every((zone) => savedRooms.includes(zone));
-  return { layout, staff, rooms: mode.staff && validRooms ? savedRooms : defaultRooms };
+  const storeName = mode.staff && typeof saved?.storeName === "string" ? saved.storeName.slice(0, 40) : "";
+  return { layout, staff, rooms: mode.staff && validRooms ? savedRooms : defaultRooms, storeName };
 }
 
 const modeStates = Object.fromEntries(Object.entries(modes).map(([id, config]) => [id, {
@@ -169,8 +170,8 @@ const dialog = $("#dialog");
 
 function savePlan() {
   try {
-    const { layout, staff, rooms } = state;
-    localStorage.setItem(mode.storeKey, JSON.stringify(mode.staff ? { layout, staff, rooms } : layout));
+    const { layout, staff, rooms, storeName } = state;
+    localStorage.setItem(mode.storeKey, JSON.stringify(mode.staff ? { layout, staff, rooms, storeName } : layout));
   } catch {
     // The current session remains playable without browser storage.
   }
@@ -497,6 +498,63 @@ function openDialog(title, body) {
   dialog.innerHTML = `<div class="dialog-head"><h2 id="dialog-title">${title}</h2><button type="button" class="dialog-close" aria-label="關閉" data-action="close">${icon("close")}</button></div><div class="dialog-body">${body}</div>`;
   if (!dialog.open) dialog.showModal();
 }
+function showPlanExport(event) {
+  event.preventDefault();
+  const field = $("#store-name");
+  const name = field.value.replace(/[\t\r\n\u2028\u2029]+/g, " ").trim();
+  if (!name) {
+    field.setCustomValidity("請輸入小組店名。");
+    field.reportValidity();
+    return;
+  }
+  field.value = state.storeName = name;
+  savePlan();
+
+  const columns = ["平面圖位置", "作業區", "感測設備", "設備費（元）", "值班員工", "薪資（元）", "區域支出（元）"];
+  const rows = state.rooms.map((zone, index) => {
+    const device = mode.devices[state.layout[zone]];
+    const employee = mode.staff[state.staff[zone]];
+    const equipmentCost = device?.cost ?? 0;
+    const salary = employee?.cost ?? 0;
+    return [index + 1, mode.zones[zone].name, device?.name ?? "未配置", equipmentCost, employee?.name ?? "未聘用", salary, equipmentCost + salary];
+  });
+  const used = totalSpent();
+  const remaining = mode.budget - used;
+  const excelName = /^[=+\-@"＝＋－＠]/.test(name) ? `'${name}` : name;
+  const exportRows = [
+    ["店名", ...columns, "總預算（元）", "已使用（元）", "剩餘預算（元）"],
+    ...rows.map((row) => [excelName, ...row, mode.budget, used, remaining])
+  ];
+
+  openDialog("小組配置表", `<div class="plan-preview">
+    <p id="plan-name" class="plan-name"></p>
+    <p class="plan-budget">總預算 NT$ ${money(mode.budget)} · 已用 NT$ ${money(used)} · 剩餘 NT$ ${money(remaining)}</p>
+    <div class="plan-table-wrap" role="region" aria-label="作業區配置預覽" tabindex="0"><table class="plan-table">
+      <thead><tr>${columns.map((column) => `<th scope="col">${column}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map((row) => `<tr>${row.map((value, index) => typeof value === "number" && index > 0 ? `<td class="amount">${money(value)}</td>` : `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody>
+    </table></div>
+    <p>複製後，貼到 Excel 的起始儲存格即可分欄。預算金額會列在每行，方便合併各組紀錄。</p>
+    <div class="dialog-actions"><button type="button" class="button primary" data-action="copy-plan">複製配置表</button></div>
+    <p id="plan-copy-status" class="plan-copy-status" role="status"></p>
+    <textarea id="plan-text" class="plan-text" aria-label="可複製的 Excel 配置表文字" wrap="off" readonly hidden></textarea>
+  </div>`);
+  $("#plan-name").textContent = name;
+  $("#plan-text").value = exportRows.map((row) => row.join("\t")).join("\n");
+}
+async function copyPlanExport() {
+  const field = $("#plan-text");
+  const status = $("#plan-copy-status");
+  try {
+    await navigator.clipboard.writeText(field.value);
+    status.textContent = "已複製配置表，可以貼到 Excel。";
+  } catch {
+    if (!dialog.open || !field.isConnected) return;
+    field.hidden = false;
+    field.focus();
+    field.select();
+    status.textContent = "已選取配置表。按 Ctrl+C（Mac 用 ⌘C），或使用手機的複製功能。";
+  }
+}
 function viewZone(zone) {
   const type = state.layout[zone];
   const employee = mode.staff?.[state.staff[zone]];
@@ -674,6 +732,9 @@ function switchMode(id) {
   $("#budget-breakdown").hidden = !mode.staff;
   $("#catalog-switch").hidden = !mode.staff;
   $("#edit-floor").hidden = !mode.staff;
+  $("#store-panel").hidden = !mode.staff;
+  $("#store-name").value = state.storeName;
+  $("#store-name").setCustomValidity("");
   for (const button of document.querySelectorAll(".mode-option")) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === id));
   }
@@ -759,7 +820,8 @@ document.addEventListener("click", (event) => {
       : $(`[data-${state.selection.kind === "staff" ? "role" : "device"}="${state.selection.type}"]`);
     setSelection(null);
     focusTarget.focus();
-  } else if (action === "close") dialog.close();
+  } else if (action === "copy-plan") copyPlanExport();
+  else if (action === "close") dialog.close();
   else if (action === "reset") resetPractice();
   else if (action === "retry") {
     state.score = null;
@@ -771,6 +833,12 @@ document.addEventListener("click", (event) => {
 });
 
 $("#edit-floor").addEventListener("click", () => setFloorEditing(!state.editing));
+$("#store-name").addEventListener("input", (event) => {
+  event.target.setCustomValidity("");
+  state.storeName = event.target.value;
+  savePlan();
+});
+$("#store-panel").addEventListener("submit", showPlanExport);
 document.addEventListener("dragstart", (event) => {
   const device = event.target.closest("[data-device]")?.dataset.device;
   const role = event.target.closest("[data-role]")?.dataset.role;

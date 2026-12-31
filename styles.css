@@ -14,7 +14,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-width: 300px; }
-button, select, input { font: inherit; }
+button, select, input, textarea { font: inherit; }
 button, select { cursor: pointer; }
 button { color: inherit; }
 a { color: inherit; text-decoration: none; }
@@ -48,6 +48,11 @@ h1 { font-size: clamp(27px, 3.1vw, 44px); line-height: 1.12; letter-spacing: -.0
 .mode-option[aria-pressed="true"] { background: #fff; color: #08715b; border-color: #ccded4; box-shadow: 0 1px 2px #162c2910; }
 .mode-option[data-mode="drink-shop"][aria-pressed="true"] { color: #674783; border-color: #dac9e6; }
 .intro-actions { display: flex; gap: 9px; }
+.store-panel { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 14px; }
+.store-field { display: flex; align-items: center; flex: 1; gap: 10px; min-width: 0; }
+.store-field label { white-space: nowrap; font-size: 14px; font-weight: 850; }
+.store-field input { min-width: 0; width: min(100%, 420px); padding: 8px 10px; border: 1px solid #cddfd5; border-radius: 8px; color: var(--ink); background: #f9fbfa; }
+.store-panel .button { min-height: 38px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 43px; padding: 9px 15px; border-radius: 9px; border: 1px solid transparent; font-size: 13px; font-weight: 800; white-space: nowrap; }
 .button i { font-size: 16px; }
 .primary { background: #08765e; color: white; }
@@ -233,6 +238,7 @@ legend { font-weight: 850; font-size: 14px; padding: 0 5px; line-height: 1.5; }
 .stats dt { color: var(--muted); }
 .stats dd { margin: 0; font-weight: 850; }
 dialog { width: min(480px, calc(100% - 28px)); max-height: 90dvh; border: 1px solid var(--line); border-radius: 16px; padding: 20px; color: var(--ink); box-shadow: 0 16px 70px #142f2b42; }
+dialog:has(.plan-preview) { width: min(830px, calc(100% - 28px)); }
 dialog::backdrop { background: #102e2b94; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .dialog-close { display: grid; place-items: center; height: 32px; width: 32px; padding: 0; border: 1px solid var(--line); background: #f3f7f4; border-radius: 7px; font-size: 17px; flex: none; }
@@ -240,6 +246,16 @@ dialog::backdrop { background: #102e2b94; }
 .dialog-body ol { padding-left: 22px; }
 .dialog-body li + li { margin-top: 6px; }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.plan-name { font-size: 16px; font-weight: 850; overflow-wrap: anywhere; }
+.plan-budget { margin: 4px 0 12px; }
+.plan-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
+.plan-table { width: 100%; border-collapse: collapse; min-width: 610px; font-size: 12px; text-align: left; }
+.plan-table th, .plan-table td { padding: 7px 9px; border-bottom: 1px solid var(--line); }
+.plan-table thead { background: #eaf3ed; }
+.plan-table tbody tr:last-child > * { border-bottom: 0; }
+.plan-table .amount { text-align: right; font-variant-numeric: tabular-nums; }
+.plan-text { display: block; width: 100%; min-height: 110px; margin-top: 8px; padding: 7px; border: 1px solid var(--line); border-radius: 8px; overflow: auto; font-size: 12px; }
+.plan-copy-status:not(:empty) { margin-top: 7px; color: #0b634e; }
 .action-option { text-align: left; display: block; border: 1px solid var(--line); background: #f5faf7; border-radius: 8px; width: 100%; margin-top: 7px; padding: 8px; }
 .action-option:hover { background: #e4f4eb; }
 .toast { position: fixed; z-index: 3; left: 50%; bottom: 22px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: #153c35; color: white; border: 1px solid #517065; border-radius: 9px; font-size: 13px; font-weight: 750; padding: 10px 14px; box-shadow: 0 6px 24px #122e2a38; }
@@ -272,6 +288,9 @@ dialog::backdrop { background: #102e2b94; }
   .intro { align-items: start; flex-direction: column; padding: 20px 0 15px; gap: 12px; }
   .intro p { font-size: 13px; }
   .intro-controls { justify-items: start; }
+  .store-panel { align-items: end; }
+  .store-panel .section-icon { display: none; }
+  .store-field { display: grid; gap: 3px; }
   .workspace, .monitor-workspace { grid-template-columns: minmax(0,1fr); }
   .catalog { grid-template-columns: repeat(2, minmax(0,1fr)); margin: 10px 0; gap: 5px; }
   .device { min-height: 47px; padding: 5px; gap: 5px; grid-template-columns: 26px minmax(0,1fr) 9px; }

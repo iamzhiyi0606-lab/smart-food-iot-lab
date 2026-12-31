@@ -48,6 +48,15 @@
       </div>
     </section>
 
+    <form id="store-panel" class="panel store-panel" hidden>
+      <span class="section-icon" data-icon="clipboard"></span>
+      <div class="store-field">
+        <label for="store-name">小組店名</label>
+        <input id="store-name" name="store-name" type="text" maxlength="40" placeholder="例如：第 3 組青沐茶坊" required>
+      </div>
+      <button type="submit" class="button secondary">生成配置表</button>
+    </form>
+
     <section id="deploy-view" class="workspace" aria-label="設備部署">
       <aside class="panel equipment">
         <div class="panel-heading"><span class="section-icon" data-icon="box"></span><div><h2 id="catalog-title">設備庫</h2><p id="catalog-description">拖曳或點選設備來配置</p></div></div>
