@@ -50,15 +50,20 @@
 
     <section id="deploy-view" class="workspace" aria-label="設備部署">
       <aside class="panel equipment">
-        <div class="panel-heading"><span class="section-icon" data-icon="box"></span><div><h2>設備庫</h2><p>拖曳或點選設備來配置</p></div></div>
+        <div class="panel-heading"><span class="section-icon" data-icon="box"></span><div><h2 id="catalog-title">設備庫</h2><p id="catalog-description">拖曳或點選設備來配置</p></div></div>
+        <div id="catalog-switch" class="catalog-switch" role="group" aria-label="配置類型" hidden>
+          <button type="button" data-catalog="devices" aria-pressed="true">感測設備</button>
+          <button type="button" data-catalog="staff" aria-pressed="false">聘請員工</button>
+        </div>
         <div id="catalog" class="catalog"></div>
-        <div class="inventory-tip"><i data-icon="info"></i><span>點選平面圖上的已部署設備，即可查看、移動或拆除。</span></div>
+        <div id="staff-catalog" class="catalog" hidden></div>
+        <div class="inventory-tip"><i data-icon="info"></i><span id="inventory-description">點選平面圖上的已部署設備，即可查看、移動或拆除。</span></div>
       </aside>
 
       <section class="panel map-panel" aria-labelledby="map-title">
         <div class="map-heading">
           <div class="panel-heading"><span class="section-icon" data-icon="layout"></span><div><h2 id="map-title">餐廳平面圖</h2><p id="mode-flow">將設備放到適合的區域</p><p id="line-status" hidden></p></div></div>
-          <span id="map-count" class="count"></span>
+          <div class="map-actions"><span id="map-count" class="count"></span><button type="button" id="edit-floor" class="button secondary" aria-pressed="false" hidden><i data-icon="layout"></i>編排作業區</button></div>
         </div>
         <div class="map-legend"><span><b class="dot green"></b>已部署</span><span><b class="dot vacant"></b>待配置</span><span><b class="dot orange"></b>異常</span></div>
         <div class="blueprint">
@@ -75,6 +80,7 @@
           <div class="budget-value" id="budget-value"></div>
           <div class="budget-track" role="progressbar" aria-label="已用預算" aria-valuemin="0" aria-valuemax="8000" id="budget-progress"><div id="budget-bar"></div></div>
           <div class="budget-foot"><span id="budget-spent"></span><span id="budget-total">總額 NT$ 8,000</span></div>
+          <div id="budget-breakdown" class="budget-foot budget-breakdown" hidden><span id="hardware-cost"></span><span id="staff-cost"></span></div>
         </section>
         <section class="panel live" aria-label="即時數據">
           <div class="side-heading"><h2><i data-icon="activity"></i> 即時數據</h2><span id="live-state" class="status"></span></div>

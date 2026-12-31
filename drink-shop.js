@@ -3,9 +3,9 @@
 function createDrinkShop(sharedDevices) {
   return {
     name: "飲料店",
-    intro: "從冷藏備料、沖茶到調飲封杯，安排感測設備並追查品質異常。",
+    intro: "設計飲料店動線，在有限預算內配置感測器與員工，追查飲品品質異常。",
     flow: "備料與製冰 → 沖茶 → 調飲 → 封杯取餐。清洗區獨立作業。",
-    budget: 8500,
+    budget: 15500,
     storeKey: "drink-shop-iot-layout-v1",
     starter: { ingredients: "temp", brewing: "brew" },
     firstScenario: "milk",
@@ -27,10 +27,17 @@ function createDrinkShop(sharedDevices) {
       mixing: { name: "調飲配料區", fits: ["brix"], fixtures: ["counter", "cups"] },
       pickup: { name: "封杯取餐區", fits: ["seal"], fixtures: ["counter", "sealer"] }
     },
+    staff: {
+      prep: { name: "備料員", cost: 2600, zones: ["ingredients", "ice"] },
+      maker: { name: "調飲員", cost: 3000, zones: ["brewing", "mixing"] },
+      counter: { name: "出杯員", cost: 2400, zones: ["pickup"] },
+      cleaner: { name: "清潔巡檢員", cost: 2200, zones: ["washdown"] }
+    },
     scenarios: {
       milk: {
         name: "備料尖峰 · 鮮乳冷藏升溫", zone: "ingredients",
         description: "補貨後原料櫃溫度上升。追蹤冷藏區讀值，判斷這批原料須如何管制。",
+        staffObservation: "備料員巡查時發現冷藏櫃運轉異常，需要複核原料狀況。",
         faults: { temp: 11 },
         options: ["隔離受影響原料，查核時間與溫度紀錄，再依作業程序評估", "把鮮乳加到冷飲裡降溫後繼續使用", "只調低冰箱設定，維持原本的出杯流程"],
         correct: 0, explanation: "櫃內升溫提示冷鏈可能中斷。先管制受影響原料，查核暴露情形及原料狀態，再依程序決定後續處理。"
@@ -38,6 +45,7 @@ function createDrinkShop(sharedDevices) {
       tea: {
         name: "沖茶準備 · 水溫過低", zone: "brewing",
         description: "加熱設備輸出變弱。用探針確認沖茶溫度是否偏離本店配方。",
+        staffObservation: "調飲員注意到加熱設備運轉異常，需要再量測沖泡水溫。",
         faults: { brew: 68 },
         options: ["只增加糖漿來掩蓋味道", "暫停使用這批茶湯，檢查加熱設定，重新確認配方條件", "把茶湯與其他正常批次混合"],
         correct: 1, explanation: "沖泡水溫偏低會影響風味萃取。分開待評估批次，再調整設備並複測，才能維持批次一致。"
@@ -45,6 +53,7 @@ function createDrinkShop(sharedDevices) {
       water: {
         name: "製冰補量 · 濾芯壓差偏高", zone: "ice",
         description: "製冰補水速度下降。觀察濾芯前後壓力差的變化。",
+        staffObservation: "備料員注意到製冰設備補水速度明顯變慢。",
         faults: { filter: 92 },
         options: ["依讀值直接判定冰塊已受污染", "繞過濾水設備後繼續製冰", "暫停製冰並通報，查核濾芯維護紀錄與用水狀況"],
         correct: 2, explanation: "壓差偏高提示過濾系統可能阻塞。水質、製冰用水及冰塊衛生仍須依程序分別查核。"
@@ -52,6 +61,7 @@ function createDrinkShop(sharedDevices) {
       syrup: {
         name: "調飲尖峰 · 糖漿投料過量", zone: "mixing",
         description: "固定配方茶飲的抽測讀值偏離目標。比對本店設定的表觀糖度範圍。",
+        staffObservation: "調飲員發現糖漿分注與配方紀錄不符，需要複核本批飲品。",
         faults: { brix: 11.5 },
         options: ["暫停出杯，核對配方及糖漿分注量，調整後重新抽測", "只更改訂單上的甜度標示", "只看顏色，外觀相同即出杯"],
         correct: 0, explanation: "在配方與抽測條件一致時，表觀糖度可用來比較批次。先核對分注量，再依相同條件複測。"
@@ -59,6 +69,7 @@ function createDrinkShop(sharedDevices) {
       sealing: {
         name: "外帶出杯 · 封杯壓力不足", zone: "pickup",
         description: "封杯機的壓力下降。檢查杯蓋密合度與封杯設備。",
+        staffObservation: "出杯員檢查杯蓋時發現有滲漏，需要暫停交付並複查。",
         faults: { seal: 175 },
         options: ["直接套上杯套繼續交付", "暫停交付並隔離受影響杯品，檢查設備與封口後再試封", "只調整取餐順序"],
         correct: 1, explanation: "封杯異常可能導致漏液。修正設備後應試封並檢查實際封口，確認後才恢復交付。"
@@ -67,6 +78,8 @@ function createDrinkShop(sharedDevices) {
         name: "清洗器具 · 水槽下方積水", zone: "washdown",
         description: "沖洗調飲器具時，水槽下方逐漸積水。比較水位讀值與現場巡檢通報。",
         observation: "巡檢人員發現器具清洗區的水槽下方有積水。",
+        staffObservation: "值班清潔巡檢員提早發現水槽下方有積水。",
+        staffMinute: 2,
         faults: { wash: 1.6 },
         options: ["讓人員踩著積水繼續操作", "將清洗器具放到積水旁晾乾", "暫停使用漏水設備，限制人員進入，通報並依程序清潔"],
         correct: 2, explanation: "隔離積水區可降低滑倒與污染風險。處理漏水來源、清潔並確認環境後，再恢復清洗作業。"

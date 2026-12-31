@@ -17,6 +17,7 @@ const icons = {
   box: '<path d="m3 7 9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M8 5l9 4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
   wallet: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M21 10h-6a2 2 0 0 0 0 4h6m-5-2h.01"/>',
+  staff: '<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
   bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   "arrow-up": '<path d="M12 20V5m-6 6 6-6 6 6"/>',
@@ -124,21 +125,38 @@ const money = (value) => value.toLocaleString("en-US");
 const spent = (layout, catalog = mode.devices) => Object.values(layout).reduce((total, type) => total + catalog[type].cost, 0);
 const modeKey = "food-service-iot-mode-v1";
 
-function loadLayout(mode) {
+function loadPlan(mode) {
+  const defaultRooms = Object.keys(mode.zones);
+  let saved;
   try {
-    const saved = JSON.parse(localStorage.getItem(mode.storeKey));
-    if (saved && typeof saved === "object") {
-      const valid = Object.fromEntries(Object.entries(mode.zones).filter(([zone, spec]) => spec.fits.includes(saved[zone])).map(([zone]) => [zone, saved[zone]]));
-      if (spent(valid, mode.devices) <= mode.budget) return valid;
-    }
+    saved = JSON.parse(localStorage.getItem(mode.storeKey));
   } catch {
-    // Continue with the starter layout if browser storage is unavailable.
+    // Continue with the starter layout when browser storage is unavailable.
   }
-  return { ...mode.starter };
+  const savedLayout = saved?.layout ?? saved;
+  let layout = { ...mode.starter };
+  if (savedLayout && typeof savedLayout === "object") {
+    const valid = Object.fromEntries(defaultRooms.filter((zone) => mode.zones[zone].fits.includes(savedLayout[zone])).map((zone) => [zone, savedLayout[zone]]));
+    if (spent(valid, mode.devices) <= mode.budget) layout = valid;
+  }
+  const staff = {};
+  const staffUsed = new Set();
+  let remaining = mode.budget - spent(layout, mode.devices);
+  for (const zone of defaultRooms) {
+    const role = saved?.staff?.[zone];
+    const employee = mode.staff?.[role];
+    if (!employee?.zones?.includes(zone) || staffUsed.has(role) || employee.cost > remaining) continue;
+    staff[zone] = role;
+    staffUsed.add(role);
+    remaining -= employee.cost;
+  }
+  const savedRooms = saved?.rooms;
+  const validRooms = Array.isArray(savedRooms) && savedRooms.length === defaultRooms.length && defaultRooms.every((zone) => savedRooms.includes(zone));
+  return { layout, staff, rooms: mode.staff && validRooms ? savedRooms : defaultRooms };
 }
 
 const modeStates = Object.fromEntries(Object.entries(modes).map(([id, config]) => [id, {
-  layout: loadLayout(config), samples: null, events: [], scenario: config.firstScenario,
+  ...loadPlan(config), editing: false, samples: null, events: [], scenario: config.firstScenario,
   minute: 0, timer: null, fixed: false, selection: null, score: null, answers: []
 }]));
 let mode;
@@ -149,12 +167,16 @@ let eventNumber = 0;
 let dialogReturn;
 const dialog = $("#dialog");
 
-function saveLayout() {
+function savePlan() {
   try {
-    localStorage.setItem(mode.storeKey, JSON.stringify(state.layout));
+    const { layout, staff, rooms } = state;
+    localStorage.setItem(mode.storeKey, JSON.stringify(mode.staff ? { layout, staff, rooms } : layout));
   } catch {
     // The current session remains playable without browser storage.
   }
+}
+function totalSpent() {
+  return spent(state.layout) + spent(state.staff, mode.staff);
 }
 function notify(message) {
   $("#toast").textContent = message;
@@ -229,9 +251,9 @@ function readingsView() {
 function activeEvents() {
   return state.events.filter((event) => event.status === "待處置");
 }
-function recordAlert(zone, type = null, sample = null) {
+function recordAlert(zone, { type = null, sample = null, observation = null, role = null } = {}) {
   state.events.unshift({
-    id: ++eventNumber, zone, type, sample, minute: state.minute, scenario: state.scenario, status: "待處置"
+    id: ++eventNumber, zone, type, sample, observation, role, minute: state.minute, scenario: state.scenario, status: "待處置"
   });
 }
 function detectAlerts() {
@@ -239,19 +261,26 @@ function detectAlerts() {
   for (const [zone, type] of Object.entries(state.layout)) {
     const latest = state.samples[zone].at(-1);
     if (!isWarning(type, latest.value) || activeEvents().some((event) => event.zone === zone)) continue;
-    recordAlert(zone, type, latest);
+    recordAlert(zone, { type, sample: latest });
     changed = true;
   }
-  const { zone, observation } = mode.scenarios[state.scenario];
-  if (observation && !state.fixed && state.minute >= 3 && !state.layout[zone] && !activeEvents().some((event) => event.zone === zone)) {
-    recordAlert(zone);
+  const { zone, observation, staffObservation, staffMinute = 4 } = mode.scenarios[state.scenario];
+  const reporter = state.staff[zone];
+  const staffNotice = reporter && staffObservation && state.minute >= staffMinute;
+  const notice = staffNotice ? staffObservation : state.minute >= 3 ? observation : null;
+  if (notice && !state.fixed && !state.layout[zone] && !activeEvents().some((event) => event.zone === zone)) {
+    recordAlert(zone, { observation: notice, role: staffNotice ? reporter : null });
     changed = true;
   }
   return changed;
 }
+function alertSource(event) {
+  if (event.sample) return "異常警示";
+  return event.role ? "員工通報" : "現場通報";
+}
 function eventMarkup(event) {
-  const source = event.sample ? mode.devices[event.type].short : "現場通報";
-  const detail = event.sample ? formatValue(event.type, event.sample) : "未測量水位";
+  const source = event.sample ? mode.devices[event.type].short : alertSource(event);
+  const detail = event.sample ? formatValue(event.type, event.sample) : mode.scenarios[event.scenario].observation ? "未測量水位" : "無感測讀值";
   return `<button type="button" class="event${event.status === "待處置" ? "" : " closed"}" data-event="${event.id}"><span><strong>${mode.zones[event.zone].name} · ${source}</strong><small>${time(event.minute)} · ${detail} · ${event.status}</small></span>${icon("arrow")}</button>`;
 }
 function eventsView() {
@@ -264,56 +293,132 @@ function eventsView() {
 }
 
 function layoutView() {
-  const used = spent(state.layout);
+  const used = totalSpent();
   $("#budget-value").innerHTML = `<small>NT$</small>${money(mode.budget - used)}<span class="sr-only"> 剩餘預算</span>`;
   $("#budget-spent").textContent = `已用 NT$ ${money(used)}`;
   $("#budget-progress").setAttribute("aria-valuenow", used);
   $("#budget-bar").style.width = `${used / mode.budget * 100}%`;
+  if (mode.staff) {
+    $("#hardware-cost").textContent = `設備 NT$ ${money(spent(state.layout))}`;
+    $("#staff-cost").textContent = `員工 NT$ ${money(spent(state.staff, mode.staff))}`;
+  }
   $("#map-count").textContent = `${Object.keys(state.layout).length} / ${Object.keys(mode.zones).length} 區已部署`;
   for (const button of $("#catalog").children) {
     const type = button.dataset.device;
-    button.setAttribute("aria-pressed", String(state.selection?.type === type && !state.selection.from));
+    button.setAttribute("aria-pressed", String(!state.selection?.kind && state.selection?.type === type && !state.selection.from));
+  }
+  for (const button of $("#staff-catalog").children) {
+    const role = button.dataset.role;
+    const { from } = staffSelection(role);
+    button.setAttribute("aria-pressed", String(state.selection?.kind === "staff" && state.selection.type === role));
+    button.querySelector(".staff-location").textContent = from ? `已聘 · ${mode.zones[from].name}` : mode.staff[role].zones.map((zone) => mode.zones[zone].name).join("、");
   }
   mapView();
 }
 function mapView() {
+  const issues = activeEvents();
   const line = $("#line-status");
   line.hidden = mode !== modes.ramen;
   if (!line.hidden) {
     const zone = mode.scenarios[state.scenario].zone;
     const monitored = Boolean(state.layout[zone]);
-    line.textContent = activeEvents().length ? "出餐暫停 · 請處理警示"
+    line.textContent = issues.length ? "出餐暫停 · 請處理警示"
       : !monitored ? "監控缺口 · 請部署" + mode.devices[mode.zones[zone].fits[0]].name
       : state.fixed ? "復機 · " + ["注湯加料", "送入取餐櫃", "等待取餐"][Math.min(2, state.minute - state.resumedAt)]
       : "出餐線 · " + ["等待訂單", "自動投麵", "煮麵中"][Math.min(2, state.minute)];
   }
+  const selection = state.selection;
   for (const button of $("#floor").children) {
     const zone = button.dataset.zone;
     const type = state.layout[zone];
-    const issue = activeEvents().find((event) => event.zone === zone);
-    const canPlace = state.selection && !type && mode.zones[zone].fits.includes(state.selection.type);
+    const role = state.staff[zone];
+    const issue = issues.find((event) => event.zone === zone);
+    const canPlace = selection && selection.from !== zone && (
+      selection.kind === "room" || (selection.kind === "staff"
+        ? !role && mode.staff[selection.type].zones.includes(zone)
+        : !type && mode.zones[zone].fits.includes(selection.type))
+    );
     button.classList.toggle("issue", !!issue);
     button.classList.toggle("suitable", !!canPlace);
-    button.draggable = !!type;
+    button.classList.toggle("moving-room", selection?.kind === "room" && selection.from === zone);
+    button.draggable = state.editing || !!type;
     const marker = button.querySelector(".marker");
-    const label = issue ? (issue.sample ? "異常警示" : "現場通報") : type ? mode.devices[type].short : "放置設備";
+    const label = issue ? alertSource(issue) : type ? mode.devices[type].short : "放置設備";
     marker.className = `marker${type ? " installed" : ""}${issue ? " alerting" : ""}`;
     if (marker.textContent !== label) marker.innerHTML = icon(issue ? "bell" : type || "plus") + label;
-    button.setAttribute("aria-label", `${mode.zones[zone].name}，${label}`);
+    const staffTag = button.querySelector(".staff-tag");
+    if (staffTag) {
+      staffTag.hidden = !role;
+      staffTag.querySelector("span").textContent = role ? mode.staff[role].name : "";
+    }
+    button.setAttribute("aria-label", `${mode.zones[zone].name}，${label}${role ? `，${mode.staff[role].name}` : ""}`);
   }
 }
 function setSelection(selection) {
   state.selection = selection;
-  const type = selection?.type;
-  const action = selection?.from ? "移動" : "放置";
-  $("#placement").innerHTML = type
-    ? `${icon("target")} <span>已選擇${mode.devices[type].name}。點選空區${action}。 <button type="button" class="inline" data-action="cancel">取消</button></span>`
-    : `${icon("info")} <span>每區可放置一台設備。設備拆除後會退還預算。</span>`;
+  let note = mode.staff ? "每區可配置一台設備及一位員工。點選區域可管理配置。" : "每區可放置一台設備。設備拆除後會退還預算。";
+  if (state.editing) note = "拖曳區域交換位置，或依序點選兩個區域。設備與員工會一起移動。";
+  if (selection?.kind === "room") note = `已選擇${mode.zones[selection.from].name}。選擇另一區交換位置。`;
+  else if (selection?.kind === "staff") note = `已選擇${mode.staff[selection.type].name}。選擇標示的區域${selection.from ? "調派" : "聘請"}。`;
+  else if (selection) note = `已選擇${mode.devices[selection.type].name}。點選空區${selection.from ? "移動" : "放置"}。`;
+  const cancel = selection ? '<button type="button" class="inline" data-action="cancel">取消</button>' : "";
+  $("#placement").innerHTML = `${icon(selection ? "target" : "info")} <span>${note} ${cancel}</span>`;
   layoutView();
 }
 
+function setFloorEditing(editing) {
+  state.editing = editing;
+  $("#edit-floor").setAttribute("aria-pressed", editing);
+  $("#edit-floor").innerHTML = `<i>${icon("layout")}</i>${editing ? "完成編排" : "編排作業區"}`;
+  $("#floor").classList.toggle("editing", editing);
+  setSelection(null);
+}
+function swapRooms(from, to) {
+  const a = state.rooms.indexOf(from);
+  const b = state.rooms.indexOf(to);
+  [state.rooms[a], state.rooms[b]] = [state.rooms[b], state.rooms[a]];
+  const floor = $("#floor");
+  floor.append(...state.rooms.map((zone) => floor.querySelector(`[data-zone="${zone}"]`)));
+  savePlan();
+  setSelection(null);
+  floor.querySelector(`[data-zone="${from}"]`).focus({ preventScroll: true });
+  notify(`已交換${mode.zones[from].name}與${mode.zones[to].name}。`);
+}
+function staffSelection(type) {
+  const from = Object.keys(state.staff).find((zone) => state.staff[zone] === type);
+  return { kind: "staff", type, from };
+}
+function assignStaff({ type, from }, zone) {
+  const employee = mode.staff[type];
+  if (state.staff[zone]) {
+    notify(`${mode.zones[zone].name}已有員工。請先調派或解除聘用。`);
+    return;
+  }
+  if (!employee.zones.includes(zone)) {
+    notify(`${employee.name}適合在${employee.zones.map((id) => mode.zones[id].name).join("、")}工作。`);
+    return;
+  }
+  if (!from && totalSpent() + employee.cost > mode.budget) {
+    notify("預算不足。請調整感測設備或員工配置。");
+    return;
+  }
+  if (from) delete state.staff[from];
+  state.staff[zone] = type;
+  savePlan();
+  if (detectAlerts()) eventsView();
+  setSelection(null);
+  summaryView();
+  notify(`已${from ? "調派" : "聘請"}${employee.name}至${mode.zones[zone].name}。`);
+}
+
 function place(selection, zone) {
-  if (!selection || selection.from === zone) return;
+  if (!selection) return;
+  if (selection.from === zone) {
+    setSelection(null);
+    return;
+  }
+  if (selection.kind === "room") return swapRooms(selection.from, zone);
+  if (selection.kind === "staff") return assignStaff(selection, zone);
   const { type, from } = selection;
   if (from && state.layout[from] !== type) return;
   if (state.layout[zone]) {
@@ -324,14 +429,14 @@ function place(selection, zone) {
     notify(`${mode.devices[type].name}適合配置於${Object.values(mode.zones).filter((spec) => spec.fits.includes(type)).map((spec) => spec.name).join("、")}。`);
     return;
   }
-  if (!from && spent(state.layout) + mode.devices[type].cost > mode.budget) {
-    notify("預算不足。請拆除一台設備，或選擇較低價的配置。");
+  if (!from && totalSpent() + mode.devices[type].cost > mode.budget) {
+    notify(mode.staff ? "預算不足。請調整感測設備或員工配置。" : "預算不足。請拆除一台設備，或選擇較低價的配置。");
     return;
   }
   if (from) removeFromLayout(from);
   state.layout[zone] = type;
   state.samples[zone] = [createSample(zone, type, false)];
-  saveLayout();
+  savePlan();
   setSelection(null);
   detectAlerts();
   eventsView();
@@ -394,23 +499,25 @@ function openDialog(title, body) {
 }
 function viewZone(zone) {
   const type = state.layout[zone];
+  const employee = mode.staff?.[state.staff[zone]];
   const active = activeEvents().find((event) => event.zone === zone);
-  if (!type) {
-    if (active) {
-      viewEvent(active.id);
-      return;
-    }
-    const names = mode.zones[zone].fits.map((fit) => mode.devices[fit].name).join("、");
-    openDialog(mode.zones[zone].name, `<p>適合配置 ${names}。選擇設備後，再點選這個區域。</p>
-      <div class="dialog-actions">${mode.zones[zone].fits.map((fit) => `<button type="button" class="button secondary" data-choice="${fit}">${mode.devices[fit].name}</button>`).join("")}</div>`);
+  if (!type && !employee && active) {
+    viewEvent(active.id);
     return;
   }
-  openDialog(mode.zones[zone].name, `<p><strong>${mode.devices[type].name}</strong> · 最新讀值 ${formatValue(type, state.samples[zone].at(-1))}</p>
-    <p>正常範圍 ${mode.devices[type].limit}。拆除後退回 NT$ ${money(mode.devices[type].cost)}。</p>
+  const device = mode.devices[type];
+  const fits = mode.zones[zone].fits;
+  const details = device
+    ? `<p><strong>${device.name}</strong> · 最新讀值 ${formatValue(type, state.samples[zone].at(-1))}</p><p>正常範圍 ${device.limit}。拆除後退回 NT$ ${money(device.cost)}。</p>`
+    : `<p>適合配置 ${fits.map((fit) => mode.devices[fit].name).join("、")}。選擇設備後，再點選這個區域。</p>`;
+  openDialog(mode.zones[zone].name, `${details}
+    ${employee ? `<p class="staff-detail"><strong>值班員工 ${employee.name}</strong> · 薪資 NT$ ${money(employee.cost)}</p>` : ""}
     <div class="dialog-actions">
       ${active ? `<button type="button" class="button primary" data-event="${active.id}">處置警示</button>` : ""}
-      ${Object.values(mode.zones).filter((spec) => spec.fits.includes(type)).length > 1 ? `<button type="button" class="button secondary" data-move="${zone}">移動設備</button>` : ""}
-      <button type="button" class="button secondary" data-remove="${zone}">拆除設備</button>
+      ${device ? `<button type="button" class="button secondary" data-remove="${zone}">拆除設備</button>` : fits.map((fit) => `<button type="button" class="button secondary" data-choice="${fit}">${mode.devices[fit].name}</button>`).join("")}
+      ${device && Object.values(mode.zones).filter((spec) => spec.fits.includes(type)).length > 1 ? `<button type="button" class="button secondary" data-move="${zone}">移動設備</button>` : ""}
+      ${employee?.zones.length > 1 ? `<button type="button" class="button secondary" data-transfer="${zone}">調派員工</button>` : ""}
+      ${employee ? `<button type="button" class="button secondary" data-release="${zone}">解除聘用並退回預算</button>` : ""}
     </div>`);
 }
 function viewEvent(id) {
@@ -419,14 +526,14 @@ function viewEvent(id) {
   const scenario = mode.scenarios[event.scenario];
   const report = event.sample
     ? `${mode.zones[event.zone].name}的${mode.devices[event.type].name}讀到 <strong>${formatValue(event.type, event.sample)}</strong>，正常範圍為${mode.devices[event.type].limit}。`
-    : `${scenario.observation} 通報時沒有部署漏水感測器，無水位讀值。`;
+    : `${event.observation} ${scenario.observation ? "通報時沒有部署漏水感測器，無水位讀值。" : "巡檢提供現場線索，通報不含感測讀值。"}`;
   const details = `<p>${scenario.name} · ${time(event.minute)}</p><p>${report}</p>`;
   const response = event.status === "待處置"
     ? `<p class="response-prompt"><strong>你會採取哪個處置？</strong></p>
       ${scenario.options.map((option, index) => `<button type="button" class="action-option" data-response="${index}" data-id="${id}">${option}</button>`).join("")}
       <p id="response-feedback" class="feedback wrong" role="status"></p>`
     : `<p class="feedback"><strong>${event.status}。</strong> ${scenario.explanation}</p>`;
-  openDialog(event.sample ? "異常警示" : "現場通報", details + response);
+  openDialog(alertSource(event), details + response);
 }
 function handleResponse(id, choice) {
   const event = activeEvents().find((entry) => entry.id === Number(id));
@@ -489,7 +596,8 @@ function summaryView() {
   const handled = state.events.filter((event) => event.status === "已處置").length;
   $("#quiz-summary").innerHTML = `<dl class="stats">
     <div><dt>已部署區域</dt><dd>${Object.keys(state.layout).length} / ${Object.keys(mode.zones).length}</dd></div>
-    <div><dt>剩餘預算</dt><dd>NT$ ${money(mode.budget - spent(state.layout))}</dd></div>
+    ${mode.staff ? `<div><dt>已聘員工</dt><dd>${Object.keys(state.staff).length} 人</dd></div>` : ""}
+    <div><dt>剩餘預算</dt><dd>NT$ ${money(mode.budget - totalSpent())}</dd></div>
     <div><dt>已處置異常</dt><dd>${handled} 件</dd></div>
     <div><dt>評量分數</dt><dd>${state.score === null ? "尚未作答" : `${state.score} / 100`}</dd></div>
   </dl>`;
@@ -509,10 +617,14 @@ function route() {
 
 function resetPractice() {
   state.layout = { ...mode.starter };
+  state.staff = {};
+  state.rooms = Object.keys(mode.zones);
   state.events = [];
   state.score = null;
   state.answers = [];
-  saveLayout();
+  savePlan();
+  renderFloor();
+  setFloorEditing(false);
   changeScenario(mode.firstScenario);
   setSelection(null);
   quizView();
@@ -521,6 +633,24 @@ function resetPractice() {
   notify(`智慧${mode.name}練習已重置，並恢復示範設備。`);
 }
 
+function showCatalog(tab) {
+  const staffTab = tab === "staff";
+  $("#catalog").hidden = staffTab;
+  $("#staff-catalog").hidden = !staffTab;
+  $("#catalog-title").textContent = staffTab ? "員工招募" : "設備庫";
+  $("#catalog-description").textContent = staffTab ? "拖曳或點選職位，再指定工作區" : "拖曳或點選設備來配置";
+  $("#inventory-description").textContent = staffTab ? "每個職位限聘一人。點選作業區可調派或解除聘用。" : "點選平面圖上的已部署設備，即可查看、移動或拆除。";
+  for (const button of $("#catalog-switch").children) button.setAttribute("aria-pressed", button.dataset.catalog === tab);
+}
+function renderFloor() {
+  $("#floor").innerHTML = state.rooms.map((zone) => {
+    const { name, fixtures } = mode.zones[zone];
+    const employee = mode.staff ? `<span class="staff-tag" hidden>${icon("staff")}<span></span></span>` : "";
+    return `<button type="button" class="zone ${zone}" data-zone="${zone}">
+      <span class="zone-title">${name}</span><span class="furniture" aria-hidden="true">${fixtures.map((fixture) => `<span class="fixture ${fixture}"></span>`).join("")}</span>
+      <span class="zone-labels"><span class="marker"></span>${employee}</span></button>`;
+  }).join("");
+}
 function switchMode(id) {
   if (!Object.hasOwn(modes, id) || mode === modes[id]) return;
   if (state) stop();
@@ -541,19 +671,24 @@ function switchMode(id) {
   $("#safety-reference").href = mode.reference;
   $("#budget-total").textContent = `總額 NT$ ${money(mode.budget)}`;
   $("#budget-progress").setAttribute("aria-valuemax", mode.budget);
+  $("#budget-breakdown").hidden = !mode.staff;
+  $("#catalog-switch").hidden = !mode.staff;
+  $("#edit-floor").hidden = !mode.staff;
   for (const button of document.querySelectorAll(".mode-option")) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === id));
   }
   $("#catalog").innerHTML = Object.entries(mode.devices).map(([type, device]) =>
     `<button type="button" class="device" draggable="true" data-device="${type}" aria-pressed="false">
       ${tile(type)}<span><strong class="device-name">${device.name}</strong><small class="device-price">NT$ ${money(device.cost)}</small></span><span class="grip">${icon("grip")}</span></button>`).join("");
-  $("#floor").innerHTML = Object.entries(mode.zones).map(([zone, spec]) => `<button type="button" class="zone ${zone}" data-zone="${zone}">
-    <span class="zone-title">${spec.name}</span><span class="furniture" aria-hidden="true">${spec.fixtures.map((fixture) => `<span class="fixture ${fixture}"></span>`).join("")}</span>
-    <span class="marker"></span></button>`).join("");
+  $("#staff-catalog").innerHTML = Object.entries(mode.staff ?? {}).map(([type, role]) =>
+    `<button type="button" class="device" draggable="true" data-role="${type}" aria-pressed="false">
+      ${tile("staff")}<span><strong class="device-name">${role.name}</strong><small class="device-price">薪資 NT$ ${money(role.cost)}</small><small class="staff-location"></small></span><span class="grip">${icon("grip")}</span></button>`).join("");
+  showCatalog("devices");
+  renderFloor();
   $("#scenario").innerHTML = Object.entries(mode.scenarios).map(([id, scenario]) => `<option value="${id}">${scenario.name}</option>`).join("");
   if (!state.samples) seedReadings();
   scenarioView();
-  setSelection(null);
+  setFloorEditing(false);
   updateRun();
   readingsView();
   eventsView();
@@ -576,11 +711,17 @@ function initialize() {
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  const { device, zone, move, remove, choice, event: eventId, response, id, action } = button.dataset;
+  const { device, role, catalog, zone, move, remove, choice, transfer, release, event: eventId, response, id, action } = button.dataset;
   if (button.dataset.mode) switchMode(button.dataset.mode);
-  else if (device) setSelection(state.selection?.type === device && !state.selection.from ? null : { type: device });
-  else if (zone) {
+  else if (catalog) {
+    if (!state.editing) setSelection(null);
+    showCatalog(catalog);
+  } else if (device || role) {
+    if (state.editing) setFloorEditing(false);
+    setSelection(state.selection?.type === (device || role) ? null : role ? staffSelection(role) : { type: device });
+  } else if (zone) {
     if (state.selection) place(state.selection, zone);
+    else if (state.editing) setSelection({ kind: "room", from: zone });
     else viewZone(zone);
   } else if (choice) {
     setSelection({ type: choice });
@@ -588,10 +729,21 @@ document.addEventListener("click", (event) => {
   } else if (move) {
     setSelection({ type: state.layout[move], from: move });
     dialog.close();
+  } else if (transfer) {
+    setSelection(staffSelection(state.staff[transfer]));
+    dialog.close();
+  } else if (release) {
+    const employee = mode.staff[state.staff[release]];
+    delete state.staff[release];
+    savePlan();
+    setSelection(null);
+    summaryView();
+    dialog.close();
+    notify(`已解除聘用${employee.name}，退回 NT$ ${money(employee.cost)}。`);
   } else if (remove) {
     const type = state.layout[remove];
     removeFromLayout(remove);
-    saveLayout();
+    savePlan();
     detectAlerts();
     setSelection(null);
     readingsView();
@@ -604,7 +756,7 @@ document.addEventListener("click", (event) => {
   else if (action === "cancel") {
     const focusTarget = state.selection.from
       ? $(`[data-zone="${state.selection.from}"]`)
-      : $(`[data-device="${state.selection.type}"]`);
+      : $(`[data-${state.selection.kind === "staff" ? "role" : "device"}="${state.selection.type}"]`);
     setSelection(null);
     focusTarget.focus();
   } else if (action === "close") dialog.close();
@@ -618,14 +770,22 @@ document.addEventListener("click", (event) => {
   }
 });
 
+$("#edit-floor").addEventListener("click", () => setFloorEditing(!state.editing));
 document.addEventListener("dragstart", (event) => {
   const device = event.target.closest("[data-device]")?.dataset.device;
+  const role = event.target.closest("[data-role]")?.dataset.role;
   const from = event.target.closest("[data-zone]")?.dataset.zone;
-  const type = device || state.layout[from];
-  if (!type) return;
-  dragging = { type, from };
-  event.dataTransfer.effectAllowed = from ? "move" : "copy";
-  event.dataTransfer.setData("text/plain", mode.devices[type].name);
+  if ((device || role) && state.editing) setFloorEditing(false);
+  if (from && state.editing) dragging = { kind: "room", from };
+  else if (role) dragging = staffSelection(role);
+  else {
+    const type = device || state.layout[from];
+    if (!type) return;
+    dragging = { type, from };
+  }
+  event.dataTransfer.effectAllowed = dragging.from ? "move" : "copy";
+  const name = dragging.kind === "room" ? mode.zones[from].name : role ? mode.staff[role].name : mode.devices[dragging.type].name;
+  event.dataTransfer.setData("text/plain", name);
   setSelection(dragging);
 });
 $("#floor").addEventListener("dragover", (event) => {
@@ -667,12 +827,13 @@ $("#scenario").addEventListener("change", (event) => {
 });
 $("#help").addEventListener("click", () => openDialog("操作指南", `
   <ol>
-    <li><strong>選擇營業模式。</strong>三種場域各有預算、情境及評量。切換會暫停目前的模擬，切回後可繼續。</li>
+    <li><strong>選擇營業模式。</strong>各模式有自己的預算、情境及評量。切換會暫停目前的模擬，切回後可繼續。</li>
     <li><strong>配置設備。</strong>智慧${mode.name}共有 NT$ ${money(mode.budget)}，初始配置包含${Object.values(mode.starter).map((type) => mode.devices[type].name).join("及")}。拖曳設備，或先點選設備再點選空區。</li>
+    ${mode.staff ? "<li><strong>安排店面與人力。</strong>按「編排作業區」，拖曳或依序點選兩個區域即可交換位置。在「聘請員工」選擇職位及工作區。薪資與設備共用預算。未裝感測器時，值班員工可通報工作區內的現場異常。</li>" : ""}
     <li><strong>選擇情境並開始。</strong>約三個模擬分鐘後會出現變化。感測器會回報超限讀值。若水槽漏水時未部署感測器，會由巡檢人員通報積水。</li>
     <li><strong>判讀與處置。</strong>在即時監控比對讀值與警戒值，點開警示選擇處置。切換情境會暫停模擬並重設讀值，事件仍可回顧。</li>
     <li><strong>完成評量。</strong>到學習評量作答，提交後查看分數與解析。</li>
-  </ol><p>${mode.guide} 設備配置儲存在目前瀏覽器。</p>`));
+  </ol><p>${mode.guide} ${mode.staff ? "作業區位置、設備與員工配置" : "設備配置"}儲存在目前瀏覽器。</p>`));
 $("#reset").addEventListener("click", () => openDialog("重置練習", `<p>重置將恢復智慧${mode.name}的初始配置，並清除這個模式的異常事件與評量結果。</p>
   <div class="dialog-actions"><button type="button" class="button secondary" data-action="close">繼續練習</button><button type="button" class="button primary" data-action="reset">確認重置</button></div>`));
 dialog.addEventListener("close", () => {
