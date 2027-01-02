@@ -334,3 +334,27 @@ body[data-active-mode="coffee"] .zone:nth-child(odd) {
   .mode-option i { display: none; }
   .intro-controls { max-width: 100%; }
 }
+
+.mode-option[data-mode="donut"][aria-pressed="true"] { color: #963452; border-color: #e5a9b7; }
+body[data-active-mode="donut"] .floor { background: #78425a; }
+body[data-active-mode="donut"] .zone {
+  grid-column: span 3;
+  --room: #fff0da;
+  --furniture: #eac698;
+  --edge: #bd8956;
+}
+body[data-active-mode="donut"] .zone:nth-child(3n+1),
+body[data-active-mode="donut"] .zone:nth-child(5) {
+  --room: #fce5eb;
+  --furniture: #eec0cc;
+  --edge: #bc788f;
+}
+.tile.scale { color: #933756; background: #fce5eb; }
+.tile.surface { color: #784d15; background: #fff0da; }
+@media (min-width: 561px) and (max-width: 1100px) {
+  .mode-picker { flex-wrap: wrap; justify-content: center; }
+  .intro-controls { max-width: 100%; flex-shrink: 1; }
+}
+@media (max-width: 560px) {
+  .mode-option:last-child { grid-column: 1 / -1; }
+}
