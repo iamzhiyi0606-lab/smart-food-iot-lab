@@ -220,8 +220,12 @@ function formatValue(type, sample) {
   const device = mode.devices[type];
   return `${sample.value.toFixed(device.digits)} ${device.unit}`;
 }
+function last(items) {
+  return items[items.length - 1];
+}
+
 function readingMarkup(zone, type) {
-  const sample = state.samples[zone].at(-1);
+  const sample = last(state.samples[zone]);
   const warning = isWarning(type, sample.value);
   return `<div class="reading">${tile(type)}<div class="reading-name"><strong>${mode.devices[type].short}</strong><small>${mode.zones[zone].name} · ${warning ? "超出設定範圍" : "正常"}</small></div><span class="reading-value${warning ? " warn" : ""}">${formatValue(type, sample)}</span></div>`;
 }
@@ -234,21 +238,21 @@ function trendMarkup(zone, type) {
   const max = Math.max(...values, ...limits) + device.spread;
   const y = (value) => 52 - (value - min) * 44 / (max - min);
   const points = values.map((value, index) => [8 + 284 * index / Math.max(values.length - 1, 1), y(value)]);
-  const [lastX, lastY] = points.at(-1);
-  const warning = isWarning(type, values.at(-1));
+  const [lastX, lastY] = last(points);
+  const warning = isWarning(type, last(values));
   return `<article class="trend-card">${readingMarkup(zone, type)}
-    <svg class="spark${warning ? " warn" : ""}" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="最近 ${history.length} 筆讀值，最新 ${formatValue(type, history.at(-1))}，正常範圍 ${device.limit}">
+    <svg class="spark${warning ? " warn" : ""}" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="最近 ${history.length} 筆讀值，最新 ${formatValue(type, last(history))}，正常範圍 ${device.limit}">
       ${limits.map((limit) => `<line x1="8" x2="292" y1="${y(limit)}" y2="${y(limit)}" stroke="#ad744c" stroke-dasharray="4 4"/>`).join("")}
       <polyline points="${points.map((pair) => pair.join(",")).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
       <circle cx="${lastX}" cy="${lastY}" r="3" fill="currentColor"/>
     </svg>
-    <div class="chart-axis"><span>${time(history[0].minute)}</span><span>${time(history.at(-1).minute)}</span></div>
+    <div class="chart-axis"><span>${time(history[0].minute)}</span><span>${time(last(history).minute)}</span></div>
     <p>正常範圍 ${device.limit} · 虛線為警戒值</p></article>`;
 }
 function readingsView() {
   const entries = Object.entries(mode.zones).filter(([zone]) => state.layout[zone]).map(([zone]) => [zone, state.layout[zone]]);
   const first = [...entries].sort(([a, aType], [b, bType]) =>
-    Number(isWarning(bType, state.samples[b].at(-1).value)) - Number(isWarning(aType, state.samples[a].at(-1).value)));
+    Number(isWarning(bType, last(state.samples[b]).value)) - Number(isWarning(aType, last(state.samples[a]).value)));
   $("#quick-readings").innerHTML = first.length ? first.slice(0, 2).map(([zone, type]) => readingMarkup(zone, type)).join("") : '<p class="empty">部署設備後顯示讀值。</p>';
   $("#all-readings").innerHTML = entries.length ? entries.map(([zone, type]) => trendMarkup(zone, type)).join("") : '<p class="empty">請先在平面圖上部署設備。</p>';
   $("#monitor-clock").textContent = `模擬時間 ${time()}`;
@@ -264,7 +268,7 @@ function recordAlert(zone, { type = null, sample = null, observation = null, rol
 function detectAlerts() {
   let changed = false;
   for (const [zone, type] of Object.entries(state.layout)) {
-    const latest = state.samples[zone].at(-1);
+    const latest = last(state.samples[zone]);
     if (!isWarning(type, latest.value) || activeEvents().some((event) => event.zone === zone)) continue;
     recordAlert(zone, { type, sample: latest });
     changed = true;
@@ -570,7 +574,7 @@ function viewZone(zone) {
   const device = mode.devices[type];
   const fits = mode.zones[zone].fits;
   const details = device
-    ? `<p><strong>${device.name}</strong> · 最新讀值 ${formatValue(type, state.samples[zone].at(-1))}</p><p>正常範圍 ${device.limit}。拆除後退回 NT$ ${money(device.cost)}。</p>`
+    ? `<p><strong>${device.name}</strong> · 最新讀值 ${formatValue(type, last(state.samples[zone]))}</p><p>正常範圍 ${device.limit}。拆除後退回 NT$ ${money(device.cost)}。</p>`
     : `<p>適合配置 ${fits.map((fit) => mode.devices[fit].name).join("、")}。選擇設備後，再點選這個區域。</p>`;
   openDialog(mode.zones[zone].name, `${details}
     ${employee ? `<p class="staff-detail"><strong>值班員工 ${employee.name}</strong> · 薪資 NT$ ${money(employee.cost)}</p>` : ""}
@@ -713,8 +717,12 @@ function renderFloor() {
       <span class="zone-labels"><span class="marker"></span>${employee}</span></button>`;
   }).join("");
 }
+function hasMode(id) {
+  return Object.prototype.hasOwnProperty.call(modes, id);
+}
+
 function switchMode(id) {
-  if (!Object.hasOwn(modes, id) || mode === modes[id]) return;
+  if (!hasMode(id) || mode === modes[id]) return;
   if (state) stop();
   mode = modes[id];
   state = modeStates[id];
@@ -769,7 +777,7 @@ function initialize() {
   } catch {
     // Use restaurant mode when the browser cannot read its preference.
   }
-  switchMode(Object.hasOwn(modes, lastMode) ? lastMode : "restaurant");
+  switchMode(hasMode(lastMode) ? lastMode : "restaurant");
   route();
 }
 
