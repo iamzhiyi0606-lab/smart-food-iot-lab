@@ -1,6 +1,9 @@
 "use strict";
 
 const icons = {
+  surface: '<path d="M3 9h8v6H3zM6 15v6h3v-6m5-5 7-3m-7 5h7m-7 2 7 3"/>',
+  donut: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M2 12q3-3 5 0t2 0m6 0q2 3 4 0t3 0M8 6l1 1m5-2 1 1m3 2-1 1M5 9h1"/>',
+  scale: '<path d="M3 6h18M12 6v4M6 10h12l3 10H3Z"/><circle cx="12" cy="15" r="3"/><path d="m12 15 1-1"/>',
   vision: '<path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/>',
   ramen: '<path d="M2 11h20c-1 6-5 9-10 9S3 17 2 11ZM8 21h8M7 11V6l14-4M7 8l15-2M10 7v4m3-4v4"/>',
   motor: '<circle cx="12" cy="12" r="10"/><path d="M7 16V8l5 6 5-6v8"/>',
@@ -115,6 +118,7 @@ const modes = {
   },
   ramen: createRamen(devices),
   coffee: createCoffee(),
+  donut: createDonut(),
   "drink-shop": createDrinkShop(devices)
 };
 
